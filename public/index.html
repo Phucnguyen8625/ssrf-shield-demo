@@ -1,0 +1,367 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>SSRF Shield - Hệ thống Đăng ký Phương tiện Giao thông An toàn</title>
+  <link
+    href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css"
+    rel="stylesheet"
+  />
+  <link
+    href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css"
+    rel="stylesheet"
+  />
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body class="bg-light">
+  <nav class="navbar navbar-expand-lg navbar-dark bg-dark shadow-sm sticky-top">
+    <div class="container-fluid px-3 px-lg-4">
+      <a class="navbar-brand d-flex align-items-center gap-2 fw-bold" href="#">
+        <i class="bi bi-shield-lock-fill text-info fs-4"></i>
+        <span>SSRF Shield <small class="text-secondary fw-normal d-none d-md-inline">| Đăng ký Xe An toàn</small></span>
+      </a>
+      <div class="d-flex align-items-center gap-2 ms-auto">
+        <button
+          id="modeToggleBtn"
+          type="button"
+          class="btn btn-success fw-semibold px-3 py-2 d-flex align-items-center gap-2"
+        >
+          <span id="modeIndicator">🟢 Đang ở: SECURE MODE (Đã vá lỗi)</span>
+        </button>
+      </div>
+    </div>
+  </nav>
+
+  <main class="container-fluid px-3 px-lg-4 py-4">
+    <div id="modeBanner" class="alert alert-success d-flex align-items-center justify-content-between flex-wrap gap-2 shadow-sm mb-4">
+      <div>
+        <strong id="modeBannerTitle"><i class="bi bi-shield-check me-1"></i> Chế độ Bảo mật (SECURE MODE):</strong>
+        <span id="modeBannerDesc">
+          Kích hoạt phòng thủ nhiều lớp: kiểm tra giao thức HTTP/HTTPS, phân giải DNS, chặn IP nội bộ (CIDR), chống DNS Rebinding và tắt HTTP Redirect.
+        </span>
+      </div>
+      <span class="badge bg-dark-subtle text-dark border" id="internalTargetBadge">
+        Mục tiêu nội bộ mô phỏng: 127.0.0.1:9000
+      </span>
+    </div>
+
+    <!-- Role Switcher Tabs -->
+    <ul class="nav nav-pills mb-4 gap-2" id="roleTabs" role="tablist">
+      <li class="nav-item" role="presentation">
+        <button
+          class="nav-link active fw-semibold"
+          id="citizen-tab"
+          data-bs-toggle="pill"
+          data-bs-target="#citizen-pane"
+          type="button"
+          role="tab"
+        >
+          <i class="bi bi-person-vcard me-1"></i> Người dân (Nộp hồ sơ &amp; Kiểm tra URL)
+        </button>
+      </li>
+      <li class="nav-item" role="presentation">
+        <button
+          class="nav-link fw-semibold"
+          id="officer-tab"
+          data-bs-toggle="pill"
+          data-bs-target="#officer-pane"
+          type="button"
+          role="tab"
+        >
+          <i class="bi bi-building-check me-1"></i> Cán bộ CSGT (Duyệt hồ sơ &amp; Cấp biển)
+        </button>
+      </li>
+      <li class="nav-item" role="presentation">
+        <button
+          class="nav-link fw-semibold"
+          id="logs-tab"
+          data-bs-toggle="pill"
+          data-bs-target="#logs-pane"
+          type="button"
+          role="tab"
+        >
+          <i class="bi bi-terminal me-1"></i> Kiểm thử SSRF &amp; Lịch sử SQLite
+        </button>
+      </li>
+    </ul>
+
+    <div class="tab-content">
+      <!-- TAB 1: CITIZEN -->
+      <div class="tab-pane fade show active" id="citizen-pane" role="tabpanel">
+        <div class="row g-4">
+          <div class="col-lg-7">
+            <div class="card shadow-sm border-0 mb-4">
+              <div class="card-header bg-white py-3">
+                <h5 class="mb-0 fw-bold text-primary">
+                  <i class="bi bi-file-earmark-plus me-1"></i> Tờ khai Đăng ký Phương tiện Giao thông
+                </h5>
+              </div>
+              <div class="card-body">
+                <form id="dossierForm" class="row g-3">
+                  <div class="col-md-6">
+                    <label class="form-label fw-semibold">Họ và tên chủ xe</label>
+                    <input type="text" class="form-control" id="ownerName" placeholder="VD: Đoàn Ngọc Huy" required />
+                  </div>
+                  <div class="col-md-6">
+                    <label class="form-label fw-semibold">Loại phương tiện</label>
+                    <select class="form-select" id="vehicleType" required>
+                      <option value="Ô tô con">Ô tô con</option>
+                      <option value="Xe mô tô">Xe mô tô</option>
+                      <option value="Xe máy điện">Xe máy điện</option>
+                    </select>
+                  </div>
+                  <div class="col-md-4">
+                    <label class="form-label fw-semibold">Nhãn hiệu</label>
+                    <input type="text" class="form-control" id="brand" placeholder="VinFast / Honda / Toyota" required />
+                  </div>
+                  <div class="col-md-4">
+                    <label class="form-label fw-semibold">Số khung</label>
+                    <input type="text" class="form-control" id="chassisNumber" placeholder="VD: VF9-2026-99123" required />
+                  </div>
+                  <div class="col-md-4">
+                    <label class="form-label fw-semibold">Số máy</label>
+                    <input type="text" class="form-control" id="engineNumber" placeholder="VD: ENG-99123" required />
+                  </div>
+
+                  <!-- SSRF Vector #1 -->
+                  <div class="col-12">
+                    <label class="form-label fw-semibold">
+                      Đường dẫn ảnh giấy tờ xe (Import Image from URL)
+                      <span class="badge bg-warning text-dark ms-1">Vector SSRF #1</span>
+                    </label>
+                    <div class="input-group">
+                      <input
+                        type="text"
+                        class="form-control font-monospace"
+                        id="imageUrlInput"
+                        value="https://images.unsplash.com/photo-1549399542-7e3f8b79c341?w=500"
+                        placeholder="https://example.com/giay-to-xe.jpg"
+                      />
+                      <button class="btn btn-primary" type="button" id="importImageBtn">
+                        <i class="bi bi-cloud-download me-1"></i> Tải ảnh từ URL
+                      </button>
+                    </div>
+                    <div id="imagePreviewWrapper" class="mt-2 d-none">
+                      <img id="imagePreview" src="" alt="Preview giấy tờ xe" class="img-thumbnail max-preview" />
+                    </div>
+                  </div>
+
+                  <!-- SSRF Vector #2 -->
+                  <div class="col-12">
+                    <label class="form-label fw-semibold">
+                      Webhook đối soát lệ phí trước bạ (Liên thông Ngân hàng)
+                      <span class="badge bg-warning text-dark ms-1">Vector SSRF #2</span>
+                    </label>
+                    <div class="input-group">
+                      <input
+                        type="text"
+                        class="form-control font-monospace"
+                        id="webhookUrlInput"
+                        value="http://127.0.0.1:9000/api/vip-plates"
+                        placeholder="https://bank-api.example.com/verify-fee"
+                      />
+                      <button class="btn btn-outline-primary" type="button" id="checkFeeBtn">
+                        <i class="bi bi-bank me-1"></i> Kiểm tra lệ phí liên thông
+                      </button>
+                    </div>
+                  </div>
+
+                  <div class="col-12 pt-2 d-flex gap-2 align-items-center">
+                    <button type="submit" class="btn btn-success px-4 fw-semibold">
+                      <i class="bi bi-send-check me-1"></i> Nộp hồ sơ đăng ký xe
+                    </button>
+                    <span id="dossierSubmitMsg" class="small"></span>
+                  </div>
+                </form>
+              </div>
+            </div>
+
+            <!-- Quick Attack Payload Bar -->
+            <div class="card shadow-sm border-0">
+              <div class="card-header bg-white py-3">
+                <h6 class="mb-0 fw-bold text-danger">
+                  <i class="bi bi-bug me-1"></i> Nạp nhanh Payload Kiểm thử SSRF (Thực nghiệm Chương 3 &amp; 4)
+                </h6>
+              </div>
+              <div class="card-body d-flex flex-wrap gap-2">
+                <button
+                  type="button"
+                  class="btn btn-sm btn-outline-danger payload-btn"
+                  data-target="image"
+                  data-url="http://127.0.0.1:9000/api/secret"
+                >
+                  💥 Đọc Secret Nội bộ (Port 9000)
+                </button>
+                <button
+                  type="button"
+                  class="btn btn-sm btn-outline-danger payload-btn"
+                  data-target="webhook"
+                  data-url="http://127.0.0.1:9000/api/vip-plates"
+                >
+                  💥 Đọc Biển VIP (Port 9000)
+                </button>
+                <button
+                  type="button"
+                  class="btn btn-sm btn-outline-danger payload-btn"
+                  data-target="image"
+                  data-url="http://localhost:9000/api/secret"
+                >
+                  💥 Bypass bằng localhost
+                </button>
+                <button
+                  type="button"
+                  class="btn btn-sm btn-outline-danger payload-btn"
+                  data-target="image"
+                  data-url="file:///C:/Windows/win.ini"
+                >
+                  💥 Giao thức file://
+                </button>
+                <button
+                  type="button"
+                  class="btn btn-sm btn-outline-danger payload-btn"
+                  data-target="image"
+                  data-url="gopher://127.0.0.1:6379/_INFO"
+                >
+                  💥 Giao thức gopher://
+                </button>
+                <button
+                  type="button"
+                  class="btn btn-sm btn-outline-danger payload-btn"
+                  data-target="webhook"
+                  data-url="http://192.168.1.1:80"
+                >
+                  💥 IP mạng LAN (192.168.1.1)
+                </button>
+                <button
+                  type="button"
+                  class="btn btn-sm btn-outline-success payload-btn"
+                  data-target="image"
+                  data-url="https://images.unsplash.com/photo-1549399542-7e3f8b79c341?w=500"
+                >
+                  ✅ Ảnh hợp lệ (HTTPS)
+                </button>
+              </div>
+            </div>
+          </div>
+
+          <!-- Right Column: Live Response Box -->
+          <div class="col-lg-5">
+            <div class="card shadow-sm border-2 h-100" id="liveResponseCard">
+              <div class="card-header bg-dark text-white d-flex justify-content-between align-items-center py-3">
+                <span class="fw-bold"><i class="bi bi-terminal-fill me-1"></i> Live Response Box (Console Log)</span>
+                <span class="badge bg-secondary" id="liveStatusBadge">Chờ kiểm tra</span>
+              </div>
+              <div class="card-body bg-dark text-light d-flex flex-column">
+                <div class="small text-secondary mb-2" id="liveMetaInfo">
+                  Chế độ hiện tại: SECURE | Chưa gửi yêu cầu nào.
+                </div>
+                <pre id="liveResponsePre" class="console-output flex-grow-1 mb-0">{
+  "info": "Nhấn 'Tải ảnh từ URL', 'Kiểm tra lệ phí liên thông' hoặc các nút Payload để quan sát phản hồi thô từ máy chủ."
+}</pre>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- TAB 2: CSGT OFFICER -->
+      <div class="tab-pane fade" id="officer-pane" role="tabpanel">
+        <div class="card shadow-sm border-0">
+          <div class="card-header bg-white py-3 d-flex justify-content-between align-items-center">
+            <h5 class="mb-0 fw-bold text-primary">
+              <i class="bi bi-table me-1"></i> Danh sách Hồ sơ Đăng ký Phương tiện (CSGT)
+            </h5>
+            <button class="btn btn-sm btn-outline-primary" id="refreshDossiersBtn">
+              <i class="bi bi-arrow-clockwise me-1"></i> Làm mới
+            </button>
+          </div>
+          <div class="card-body table-responsive">
+            <table class="table table-hover align-middle">
+              <thead class="table-light">
+                <tr>
+                  <th>ID</th>
+                  <th>Chủ phương tiện</th>
+                  <th>Loại xe / Nhãn hiệu</th>
+                  <th>Số khung / Số máy</th>
+                  <th>Lệ phí</th>
+                  <th>Trạng thái</th>
+                  <th>Biển số cấp</th>
+                  <th class="text-end">Thao tác</th>
+                </tr>
+              </thead>
+              <tbody id="dossiersTableBody"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+
+      <!-- TAB 3: INSPECTOR & SQLITE LOGS -->
+      <div class="tab-pane fade" id="logs-pane" role="tabpanel">
+        <div class="card shadow-sm border-0 mb-4">
+          <div class="card-header bg-white py-3">
+            <h5 class="mb-0 fw-bold text-primary">
+              <i class="bi bi-search me-1"></i> Bộ Kiểm tra URL Trực tiếp (SSRF Shield Inspector)
+            </h5>
+          </div>
+          <div class="card-body">
+            <div class="input-group">
+              <input
+                type="text"
+                class="form-control font-monospace"
+                id="inspectorUrlInput"
+                placeholder="Nhập URL bất kỳ (vd: http://127.0.0.1:9000/api/secret hoặc https://example.com)"
+                value="http://127.0.0.1:9000/api/secret"
+              />
+              <button class="btn btn-primary" type="button" id="inspectorRunBtn">
+                <i class="bi bi-shield-exclamation me-1"></i> Kiểm tra URL
+              </button>
+            </div>
+            <div id="inspectorResultBox" class="mt-3 d-none">
+              <pre id="inspectorResultPre" class="console-output rounded p-3 mb-0"></pre>
+            </div>
+          </div>
+        </div>
+
+        <div class="card shadow-sm border-0">
+          <div class="card-header bg-white py-3 d-flex justify-content-between align-items-center flex-wrap gap-2">
+            <h5 class="mb-0 fw-bold text-primary">
+              <i class="bi bi-database-check me-1"></i> Lịch sử Kiểm tra URL (Lưu trữ SQLite - TC-05)
+            </h5>
+            <div class="d-flex gap-2">
+              <button class="btn btn-sm btn-outline-primary" id="refreshLogsBtn">
+                <i class="bi bi-arrow-clockwise me-1"></i> Làm mới
+              </button>
+              <button class="btn btn-sm btn-outline-danger" id="clearLogsBtn">
+                <i class="bi bi-trash me-1"></i> Xóa lịch sử
+              </button>
+            </div>
+          </div>
+          <div class="card-body table-responsive">
+            <table class="table table-sm table-hover align-middle">
+              <thead class="table-light">
+                <tr>
+                  <th>ID</th>
+                  <th>Thời gian</th>
+                  <th>Endpoint</th>
+                  <th>Chế độ</th>
+                  <th>URL đầu vào</th>
+                  <th>IP phân giải</th>
+                  <th>Trạng thái</th>
+                  <th>Chi tiết lý do</th>
+                  <th>HTTP / Latency</th>
+                </tr>
+              </thead>
+              <tbody id="logsTableBody"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </div>
+  </main>
+
+  <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+  <script src="./config.js"></script>
+  <script src="./app.js"></script>
+</body>
+</html>
