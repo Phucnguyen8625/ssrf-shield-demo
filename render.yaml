@@ -1,0 +1,15 @@
+services:
+  - type: web
+    name: ssrf-shield-demo
+    runtime: node
+    plan: free
+    buildCommand: npm install
+    startCommand: npm start
+    healthCheckPath: /api/health
+    envVars:
+      - key: NODE_VERSION
+        value: 22.14.0
+      - key: INITIAL_MODE
+        value: SECURE
+      - key: AUTO_START_INTERNAL
+        value: "true"
